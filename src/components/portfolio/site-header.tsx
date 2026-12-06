@@ -1,7 +1,7 @@
 "use client";
 
 import { CommandIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { triggerCommandMenu } from "@/components/command-menu";
 import { MobileNav } from "@/components/mobile-nav";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -10,11 +10,22 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useThemeToggle } from "@/components/ui/theme-transition";
 import { DATA } from "@/data/resume";
+import { ScrollTrigger, useGSAP } from "@/lib/gsap";
 import {
   PORTFOLIO_NAV_ITEMS,
   type PortfolioSectionId,
   scrollToPortfolioSection,
 } from "@/lib/portfolio-actions";
+
+const SECTION_TRIGGERS: readonly {
+  id: Exclude<PortfolioSectionId, "top">;
+  prev: PortfolioSectionId;
+}[] = [
+  { id: "projects", prev: "top" },
+  { id: "work", prev: "projects" },
+  { id: "stack", prev: "work" },
+  { id: "contact", prev: "stack" },
+];
 
 export function SiteHeader() {
   const { toggleTheme } = useThemeToggle();
@@ -22,88 +33,88 @@ export function SiteHeader() {
   const [isAirborne, setIsAirborne] = useState(false);
   const manualLockUntilRef = useRef(0);
   const lastActiveRef = useRef<PortfolioSectionId>("top");
-  const lastAirborneRef = useRef(false);
 
-  useEffect(() => {
-    let viewportHeight = window.innerHeight;
-    let scrollHeight = document.documentElement.scrollHeight;
-    let sectionTops: { id: PortfolioSectionId; top: number }[] = [];
-    let scrollRafId: number | null = null;
-    let measureRafId: number | null = null;
-
-    const syncScrollState = () => {
-      scrollRafId = null;
-      const y = window.scrollY;
-      const nextAirborne = y > 32;
-      if (nextAirborne !== lastAirborneRef.current) {
-        lastAirborneRef.current = nextAirborne;
-        setIsAirborne(nextAirborne);
-      }
-
+  useGSAP(() => {
+    const applySection = (id: PortfolioSectionId) => {
       if (performance.now() < manualLockUntilRef.current) return;
-
-      let nextSection: PortfolioSectionId = "top";
-      if (y <= 60) {
-        nextSection = "top";
-      } else if (y + viewportHeight >= scrollHeight - 40) {
-        nextSection = "contact";
-      } else {
-        const probeY = y + viewportHeight * 0.38;
-        for (const section of sectionTops) {
-          if (section.top <= probeY) {
-            nextSection = section.id;
-          }
-        }
-      }
-
-      if (nextSection !== lastActiveRef.current) {
-        lastActiveRef.current = nextSection;
-        setActiveSection(nextSection);
-      }
+      if (lastActiveRef.current === id) return;
+      lastActiveRef.current = id;
+      setActiveSection(id);
     };
 
-    const measure = () => {
-      if (measureRafId !== null) window.cancelAnimationFrame(measureRafId);
-      measureRafId = window.requestAnimationFrame(() => {
-        measureRafId = null;
-        const y = window.scrollY;
-        viewportHeight = window.innerHeight;
-        scrollHeight = document.documentElement.scrollHeight;
-        const nextTops: { id: PortfolioSectionId; top: number }[] = [];
-        for (const item of PORTFOLIO_NAV_ITEMS) {
-          if (item.id === "top") continue;
-          const el = document.getElementById(item.id);
-          if (!el) continue;
-          nextTops.push({
-            id: item.id,
-            top: el.getBoundingClientRect().top + y,
-          });
-        }
-        sectionTops = nextTops;
-        syncScrollState();
-      });
-    };
+    ScrollTrigger.create({
+      start: 24,
+      end: "max",
+      onEnter: () => setIsAirborne(true),
+      onLeaveBack: () => setIsAirborne(false),
+    });
 
-    const onScroll = () => {
-      if (scrollRafId === null) {
-        scrollRafId = window.requestAnimationFrame(syncScrollState);
+    const sectionTriggers: { id: PortfolioSectionId; st: ScrollTrigger }[] = [];
+
+    for (const { id, prev } of SECTION_TRIGGERS) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+
+      const st =
+        id === "contact"
+          ? ScrollTrigger.create({
+              trigger: el,
+              start: "top 72%",
+              end: "max",
+              onEnter: () => applySection("contact"),
+              onLeaveBack: () => applySection("stack"),
+            })
+          : ScrollTrigger.create({
+              trigger: el,
+              start: "top 38%",
+              end: "bottom 38%",
+              onEnter: () => applySection(id),
+              onEnterBack: () => applySection(id),
+              onLeaveBack: () => applySection(prev),
+            });
+
+      sectionTriggers.push({ id, st });
+    }
+
+    const contactTrigger = sectionTriggers.find(
+      (entry) => entry.id === "contact",
+    )?.st;
+
+    const bottomTrigger = ScrollTrigger.create({
+      start: () => Math.max(0, ScrollTrigger.maxScroll(window) - 80),
+      end: "max",
+      onEnter: () => applySection("contact"),
+      onLeaveBack: () => {
+        if (!contactTrigger?.isActive) applySection("stack");
+      },
+    });
+
+    const syncInitial = () => {
+      setIsAirborne(window.scrollY > 24);
+      let current: PortfolioSectionId = "top";
+      for (const entry of sectionTriggers) {
+        if (entry.st.isActive) current = entry.id;
       }
+      if (bottomTrigger.isActive) current = "contact";
+      lastActiveRef.current = current;
+      setActiveSection(current);
     };
 
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.body);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", measure, { passive: true });
-    window.addEventListener("load", measure);
+    ScrollTrigger.refresh();
+    syncInitial();
+
+    let active = true;
+    const onFontsOrLoad = () => {
+      if (!active) return;
+      ScrollTrigger.refresh();
+      syncInitial();
+    };
+    window.addEventListener("load", onFontsOrLoad);
+    void document.fonts?.ready.then(onFontsOrLoad);
 
     return () => {
-      if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
-      if (measureRafId !== null) window.cancelAnimationFrame(measureRafId);
-      observer.disconnect();
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("load", measure);
+      active = false;
+      window.removeEventListener("load", onFontsOrLoad);
     };
   }, []);
 
@@ -111,7 +122,7 @@ export function SiteHeader() {
     if (typeof nextValue !== "string") return;
     const match = PORTFOLIO_NAV_ITEMS.find((item) => item.id === nextValue);
     if (!match) return;
-    manualLockUntilRef.current = performance.now() + 700;
+    manualLockUntilRef.current = performance.now() + 750;
     lastActiveRef.current = match.id;
     setActiveSection(match.id);
     scrollToPortfolioSection(match.id);
