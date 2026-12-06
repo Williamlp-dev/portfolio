@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { attachFlightEngine } from "./engine";
 import {
   buildFlightGeometry,
@@ -22,18 +23,17 @@ function getGeometrySignature(geo: FlightGeometry) {
 export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const guidePathRef = useRef<SVGPathElement | null>(null);
-  const trailPathRef = useRef<SVGPathElement | null>(null);
-  const planeLayerRef = useRef<SVGGElement | null>(null);
-  const planeTransformRef = useRef<SVGGElement | null>(null);
-  const planeBlurRef = useRef<SVGFEGaussianBlurElement | null>(null);
+  const trailClipRef = useRef<HTMLDivElement | null>(null);
+  const planeLayerRef = useRef<HTMLDivElement | null>(null);
+  const planeNodeRef = useRef<HTMLDivElement | null>(null);
   const topWingRef = useRef<SVGPathElement | null>(null);
   const bottomWingRef = useRef<SVGPathElement | null>(null);
   const centerFoldRef = useRef<SVGPathElement | null>(null);
   const keelRef = useRef<SVGPathElement | null>(null);
-  const shadowTransformRef = useRef<SVGGElement | null>(null);
+  const shadowNodeRef = useRef<HTMLDivElement | null>(null);
   const shadowPathRef = useRef<SVGPathElement | null>(null);
-  const shadowBlurRef = useRef<SVGFEGaussianBlurElement | null>(null);
   const lastSignatureRef = useRef("");
+  const lastSizeRef = useRef({ width: 0, height: 0 });
   const [geometry, setGeometry] = useState<FlightGeometry | null>(null);
 
   useEffect(() => {
@@ -41,12 +41,26 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
     if (!container) return;
 
     let frameId: number | null = null;
-    const measure = () => {
+    let active = true;
+
+    const runMeasure = (force = false) => {
       if (frameId !== null) window.cancelAnimationFrame(frameId);
       frameId = window.requestAnimationFrame(() => {
         frameId = null;
+        if (!active) return;
+        const w = container.clientWidth;
+        const h = container.offsetHeight;
+        // Ignore mobile URL bar resize noise when container dimensions did not meaningfully change.
+        if (
+          !force &&
+          lastSizeRef.current.width === w &&
+          Math.abs(lastSizeRef.current.height - h) < 8
+        ) {
+          return;
+        }
         const next = buildFlightGeometry(container);
         if (!next) return;
+        lastSizeRef.current = { width: next.width, height: next.height };
         const signature = getGeometrySignature(next);
         if (signature === lastSignatureRef.current) return;
         lastSignatureRef.current = signature;
@@ -54,133 +68,149 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
       });
     };
 
-    measure();
-    const observer = new ResizeObserver(measure);
+    const onResize = () => {
+      if (container.clientWidth !== lastSizeRef.current.width) {
+        runMeasure(true);
+      }
+    };
+
+    const onFontOrLoad = () => runMeasure(true);
+
+    runMeasure(true);
+    const observer = new ResizeObserver(() => runMeasure(false));
     observer.observe(container);
-    window.addEventListener("resize", measure, { passive: true });
-    window.addEventListener("load", measure);
+    window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("load", onFontOrLoad);
+    void document.fonts?.ready.then(onFontOrLoad);
 
     return () => {
+      active = false;
       if (frameId !== null) window.cancelAnimationFrame(frameId);
       observer.disconnect();
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("load", measure);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("load", onFontOrLoad);
     };
   }, []);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    const guide = guidePathRef.current;
-    const trail = trailPathRef.current;
-    const planeLayer = planeLayerRef.current;
-    const planeNode = planeTransformRef.current;
-    const planeBlur = planeBlurRef.current;
-    const topWing = topWingRef.current;
-    const bottomWing = bottomWingRef.current;
-    const centerFold = centerFoldRef.current;
-    const keel = keelRef.current;
-    const shadowNode = shadowTransformRef.current;
-    const shadowPath = shadowPathRef.current;
-    const shadowBlur = shadowBlurRef.current;
+  useGSAP(
+    () => {
+      const container = containerRef.current;
+      const guide = guidePathRef.current;
+      const trailClip = trailClipRef.current;
+      const planeLayer = planeLayerRef.current;
+      const planeNode = planeNodeRef.current;
+      const topWing = topWingRef.current;
+      const bottomWing = bottomWingRef.current;
+      const centerFold = centerFoldRef.current;
+      const keel = keelRef.current;
+      const shadowNode = shadowNodeRef.current;
+      const shadowPath = shadowPathRef.current;
 
-    if (
-      !container ||
-      !geometry ||
-      !guide ||
-      !trail ||
-      !planeLayer ||
-      !planeNode ||
-      !planeBlur ||
-      !topWing ||
-      !bottomWing ||
-      !centerFold ||
-      !keel ||
-      !shadowNode ||
-      !shadowPath ||
-      !shadowBlur
-    ) {
-      return;
-    }
+      if (
+        !container ||
+        !geometry ||
+        !guide ||
+        !trailClip ||
+        !planeLayer ||
+        !planeNode ||
+        !topWing ||
+        !bottomWing ||
+        !centerFold ||
+        !keel ||
+        !shadowNode ||
+        !shadowPath
+      ) {
+        return;
+      }
 
-    return attachFlightEngine(
-      {
-        container,
-        guide,
-        trail,
-        planeLayer,
-        planeNode,
-        planeBlur,
-        topWing,
-        bottomWing,
-        centerFold,
-        keel,
-        shadowNode,
-        shadowPath,
-        shadowBlur,
-      },
-      geometry,
-    );
-  }, [geometry]);
+      const cleanup = attachFlightEngine(
+        {
+          container,
+          guide,
+          trailClip,
+          planeLayer,
+          planeNode,
+          topWing,
+          bottomWing,
+          centerFold,
+          keel,
+          shadowNode,
+          shadowPath,
+        },
+        geometry,
+      );
+      ScrollTrigger.refresh();
+      return cleanup;
+    },
+    { scope: containerRef, dependencies: [geometry], revertOnUpdate: true },
+  );
 
   return (
     <div ref={containerRef} className="relative min-h-dvh">
       {geometry && (
-        <svg
-          viewBox={`0 0 ${geometry.width} ${geometry.height}`}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 size-full overflow-visible"
-        >
-          <defs>
-            <mask
-              id="flight-trail-mask"
-              maskUnits="userSpaceOnUse"
-              x="0"
-              y="0"
+        <>
+          <svg
+            width={geometry.width}
+            height={geometry.height}
+            viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 z-0 overflow-visible"
+          >
+            <path
+              ref={guidePathRef}
+              d={geometry.fullPath}
+              fill="none"
+              stroke="var(--border)"
+              strokeWidth="1.25"
+              strokeDasharray="4 9"
+              strokeLinecap="round"
+              opacity="0.38"
+            />
+          </svg>
+
+          <div
+            ref={trailClipRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 z-0"
+            style={{
+              width: geometry.width,
+              height: geometry.height,
+              clipPath: "inset(0px 0px 100% 0px)",
+            }}
+          >
+            <svg
               width={geometry.width}
               height={geometry.height}
+              viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="overflow-visible"
             >
               <path
-                ref={trailPathRef}
                 d={geometry.fullPath}
                 fill="none"
-                stroke="#ffffff"
-                strokeWidth="6"
+                stroke="var(--accent)"
+                strokeWidth="1.9"
+                strokeDasharray="4 9"
                 strokeLinecap="round"
-                strokeDasharray="99999"
-                strokeDashoffset="99999"
+                opacity="0.9"
               />
-            </mask>
-          </defs>
-          <path
-            ref={guidePathRef}
-            d={geometry.fullPath}
-            fill="none"
-            stroke="var(--border)"
-            strokeWidth="1.25"
-            strokeDasharray="4 9"
-            strokeLinecap="round"
-            opacity="0.38"
-          />
-          <path
-            d={geometry.fullPath}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="1.9"
-            strokeDasharray="4 9"
-            strokeLinecap="round"
-            mask="url(#flight-trail-mask)"
-            opacity="0.9"
-          />
-        </svg>
+            </svg>
+          </div>
+        </>
       )}
 
       {children}
 
       {geometry && (
         <svg
+          width={geometry.width}
+          height={geometry.height}
           viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+          preserveAspectRatio="none"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
+          className="pointer-events-none absolute top-0 left-0 z-20 overflow-visible"
         >
           {geometry.stops.slice(1, -1).map((stop, idx) => (
             <g
@@ -207,43 +237,40 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
       )}
 
       {geometry && (
-        <svg
-          viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+        <div
+          ref={planeLayerRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-40 size-full overflow-visible"
+          className="pointer-events-none absolute inset-0 z-40 overflow-x-clip"
+          style={{ opacity: 0 }}
         >
-          <defs>
-            <filter
-              id="origami-shadow-blur"
-              x="-100%"
-              y="-100%"
-              width="300%"
-              height="300%"
+          <div
+            ref={shadowNodeRef}
+            className="pointer-events-none absolute top-0 left-0 will-change-transform blur-[1.5px] sm:blur-[2px]"
+            style={{ width: 96, height: 96, marginLeft: -48, marginTop: -48 }}
+          >
+            <svg
+              viewBox="-48 -48 96 96"
+              width={96}
+              height={96}
+              aria-hidden="true"
+              className="overflow-visible"
             >
-              <feGaussianBlur ref={shadowBlurRef} stdDeviation="1.0" />
-            </filter>
-            <filter
-              id="origami-dof-blur"
-              x="-40%"
-              y="-40%"
-              width="180%"
-              height="180%"
-            >
-              <feGaussianBlur ref={planeBlurRef} stdDeviation="0" />
-            </filter>
-          </defs>
-          <g ref={planeLayerRef} style={{ opacity: 0 }}>
-            <g ref={shadowTransformRef}>
-              <path
-                ref={shadowPathRef}
-                d={PLANE_OUTLINE_D}
-                fill="#000000"
-                opacity="0.24"
-                filter="url(#origami-shadow-blur)"
-              />
-            </g>
+              <path ref={shadowPathRef} d={PLANE_OUTLINE_D} fill="#000000" />
+            </svg>
+          </div>
 
-            <g ref={planeTransformRef}>
+          <div
+            ref={planeNodeRef}
+            className="pointer-events-none absolute top-0 left-0 will-change-transform"
+            style={{ width: 96, height: 96, marginLeft: -48, marginTop: -48 }}
+          >
+            <svg
+              viewBox="-48 -48 96 96"
+              width={96}
+              height={96}
+              aria-hidden="true"
+              className="overflow-visible"
+            >
               <path
                 ref={centerFoldRef}
                 d="M -9 0 L -22 -13.5 L -26 -11 L -22 0 Z"
@@ -280,9 +307,9 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
                 strokeWidth="1"
                 strokeLinejoin="round"
               />
-            </g>
-          </g>
-        </svg>
+            </svg>
+          </div>
+        </div>
       )}
     </div>
   );

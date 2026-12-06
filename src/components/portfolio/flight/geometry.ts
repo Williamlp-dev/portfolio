@@ -107,7 +107,7 @@ export function buildFlightGeometry(
   container: HTMLElement,
 ): FlightGeometry | null {
   const width = container.clientWidth;
-  const height = container.scrollHeight;
+  const height = container.offsetHeight;
   if (width < 200 || height < 400) return null;
 
   const containerRect = container.getBoundingClientRect();
