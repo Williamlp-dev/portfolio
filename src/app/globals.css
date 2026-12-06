@@ -1,16 +1,9 @@
 @import "tailwindcss";
-@source "../../../apps/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
 
-@custom-variant fixed (&:is(.layout-fixed *));
-
 @theme inline {
-  --breakpoint-3xl: 1600px;
-  --breakpoint-4xl: 2000px;
-
-  /* Colors */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-ring: var(--ring);
@@ -19,159 +12,151 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-info: var(--info);
-  --color-info-foreground: var(--info-foreground);
   --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
-  --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
   --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
   --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
   --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
+  --color-popover-foreground: var(--popover-foreground);
   --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
 
-  /* Fonts */
-  --font-sans: var(--font-sans);
-  --font-heading: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-sans: "DM Sans", var(--font-urbane), system-ui, sans-serif;
+  --font-heading: var(--font-urbane), "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Radius */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-
-  /* Animations */
-  --animate-skeleton: skeleton 2s -1s infinite linear;
-  --animate-caret-blink: 1s ease-out infinite caret-blink;
-
-  --tw-shadow-color: #000;
-
-  @keyframes skeleton {
-    to {
-      background-position: -200% 0;
-    }
-  }
-
-  @keyframes caret-blink {
-    0%,
-    70%,
-    to {
-      opacity: 1;
-    }
-    20%,
-    50% {
-      opacity: 0;
-    }
-  }
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1rem;
 }
 
 :root {
-  --radius: 0.625rem;
+  --background: #e7e1d5;
+  --foreground: #201c18;
 
-  --background: var(--color-white);
-  --foreground: var(--color-neutral-800);
+  --card: #dcd5c6;
+  --card-foreground: #201c18;
 
-  --card: var(--color-white);
-  --card-foreground: var(--color-neutral-800);
+  --popover: #efe9dd;
+  --popover-foreground: #201c18;
 
-  --popover: var(--color-white);
-  --popover-foreground: var(--color-neutral-800);
+  --primary: #b6411c;
+  --primary-foreground: #faf5ec;
 
-  --primary: var(--color-neutral-800);
-  --primary-foreground: var(--color-neutral-50);
+  --secondary: #d3cab9;
+  --secondary-foreground: #201c18;
 
-  --secondary: --alpha(var(--color-black) / 4%);
-  --secondary-foreground: var(--color-neutral-800);
+  --muted: #d8d0c0;
+  --muted-foreground: #595146;
 
-  --muted: --alpha(var(--color-black) / 4%);
-  --muted-foreground: color-mix(
-    in srgb,
-    var(--color-neutral-500) 90%,
-    var(--color-black)
-  );
+  --accent: #b6411c;
+  --accent-foreground: #faf5ec;
 
-  --accent: --alpha(var(--color-black) / 4%);
-  --accent-foreground: var(--color-neutral-800);
+  --destructive: #b91c1c;
+  --destructive-foreground: #faf5ec;
 
-  --destructive: var(--color-red-500);
-  --destructive-foreground: var(--color-red-700);
+  --info: #201c18;
+  --success: #15803d;
+  --warning: #b45309;
 
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-700);
-
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-700);
-
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
-
-  --border: --alpha(var(--color-black) / 8%);
-  --input: --alpha(var(--color-black) / 10%);
-  --ring: var(--color-neutral-400);
+  --border: #bfb5a2;
+  --input: #b5aa96;
+  --ring: #b6411c;
+  --paper-texture: url("/textures/paper-light.png");
 }
 
 .dark {
-  --background: color-mix(
-    in srgb,
-    var(--color-neutral-950) 96%,
-    var(--color-white)
-  );
-  --foreground: var(--color-neutral-100);
+  --background: #161412;
+  --foreground: #ebe4d8;
 
-  --card: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --card-foreground: var(--color-neutral-100);
+  --card: #201d19;
+  --card-foreground: #ebe4d8;
 
-  --popover: color-mix(in srgb, var(--background) 96%, var(--color-white));
-  --popover-foreground: var(--color-neutral-100);
+  --popover: #2d2823;
+  --popover-foreground: #ebe4d8;
 
-  --primary: var(--color-neutral-100);
-  --primary-foreground: var(--color-neutral-800);
+  --primary: #c24820;
+  --primary-foreground: #faf5ec;
 
-  --secondary: --alpha(var(--color-white) / 4%);
-  --secondary-foreground: var(--color-neutral-100);
+  --secondary: #2d2823;
+  --secondary-foreground: #ebe4d8;
 
-  --muted: --alpha(var(--color-white) / 4%);
-  --muted-foreground: color-mix(
-    in srgb,
-    var(--color-neutral-500) 90%,
-    var(--color-white)
-  );
+  --muted: #24201c;
+  --muted-foreground: #a69d90;
 
-  --accent: --alpha(var(--color-white) / 4%);
-  --accent-foreground: var(--color-neutral-100);
+  --accent: #d4582e;
+  --accent-foreground: #faf5ec;
 
-  --destructive: color-mix(
-    in srgb,
-    var(--color-red-500) 90%,
-    var(--color-white)
-  );
-  --destructive-foreground: var(--color-red-400);
+  --destructive: #ef4444;
+  --destructive-foreground: #faf5ec;
 
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-400);
+  --info: #ebe4d8;
+  --success: #4ade80;
+  --warning: #fbbf24;
 
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-400);
-
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-400);
-
-  --border: --alpha(var(--color-white) / 6%);
-  --input: --alpha(var(--color-white) / 8%);
-  --ring: var(--color-neutral-500);
+  --border: #3d362f;
+  --input: #474038;
+  --ring: #d4582e;
+  --paper-texture: url("/textures/paper-dark.png");
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    scrollbar-color: var(--border) transparent;
+    scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    -webkit-touch-callout: none;
+  }
+
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+
+  body {
+    background-color: var(--background);
+    background-image: var(--paper-texture);
+    background-repeat: repeat;
+    background-size: 256px 256px;
+    color: var(--foreground);
+    caret-color: var(--foreground);
+    overflow-x: clip;
+    text-rendering: optimizeLegibility;
+  }
+
+  .paper-surface {
+    background-image: var(--paper-texture);
+    background-repeat: repeat;
+    background-size: 256px 256px;
+  }
+
+  .paper-print {
+    background-image: url("/textures/paper-light.png");
+    background-repeat: repeat;
+    background-size: 200px 200px;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
   }
 
   code,
@@ -182,6 +167,30 @@
   }
 }
 
-@utility container {
-  @apply mx-auto max-w-[1416px] px-4 lg:px-6;
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
 }
