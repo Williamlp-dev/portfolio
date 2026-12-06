@@ -34,8 +34,18 @@ export function useThemeToggle() {
   }, [isDark]);
 
   const toggleTheme = () => {
-    const nextTheme = isDark ? "light" : "dark";
-    const goingDark = nextTheme === "dark";
+    const currentlyDark =
+      typeof document !== "undefined"
+        ? document.documentElement.classList.contains("dark")
+        : isDark;
+    const nextResolved = currentlyDark ? "light" : "dark";
+    const goingDark = nextResolved === "dark";
+    const systemPrefersDark =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const nextStoredTheme =
+      goingDark === systemPrefersDark ? "system" : nextResolved;
+
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,16 +55,16 @@ export function useThemeToggle() {
       reduced ||
       !document.startViewTransition
     ) {
-      setTheme(nextTheme);
+      setTheme(nextStoredTheme);
       return;
     }
 
     const transition = document.startViewTransition(() => {
       flushSync(() => {
-        setTheme(nextTheme);
+        setTheme(nextStoredTheme);
       });
       document.documentElement.classList.toggle("dark", goingDark);
-      document.documentElement.style.colorScheme = nextTheme;
+      document.documentElement.style.colorScheme = nextResolved;
     });
 
     void transition.ready

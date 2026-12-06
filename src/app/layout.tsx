@@ -118,11 +118,7 @@ export default function RootLayout({
           "min-h-dvh bg-background text-foreground font-sans antialiased",
         )}
       >
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="light"
-          enableSystem={false}
-        >
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <ToastProvider position="bottom-right">
             {children}
             <CommandMenu />
