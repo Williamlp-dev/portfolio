@@ -1,9 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import LiquidGrid from "@/components/background";
-import Navbar from "@/components/layout/navbar";
+import { CommandMenu } from "@/components/command-menu";
 import { ThemeProvider } from "@/components/theme-provider";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { ToastProvider } from "@/components/ui/toast";
 import { DATA } from "@/data/resume";
 import { cn } from "@/lib/utils";
 import "./globals.css";
@@ -31,13 +30,23 @@ const urbane = localFont({
       style: "normal",
     },
   ],
-  variable: "--font-sans",
+  variable: "--font-urbane",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e7e1d5" },
+    { media: "(prefers-color-scheme: dark)", color: "#161412" },
+  ],
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(DATA.url),
   title: {
-    default: DATA.name,
+    default: `${DATA.name} | ${DATA.role}`,
     template: `%s | ${DATA.name}`,
   },
   description: DATA.description,
@@ -45,20 +54,26 @@ export const metadata: Metadata = {
     icon: [
       { url: "/favicons/favicon.ico" },
       { url: "/favicons/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicons/favicon-96x96.png", sizes: "96x96", type: "image/png" },
+      {
+        url: "/favicons/favicon-96x96.png",
+        sizes: "96x96",
+        type: "image/png",
+      },
     ],
     apple: [
-      { url: "/favicons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      {
+        url: "/favicons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
     ],
-    other: [
-      { rel: "manifest", url: "/favicons/site.webmanifest" },
-    ],
+    other: [{ rel: "manifest", url: "/favicons/site.webmanifest" }],
   },
   openGraph: {
-    title: `${DATA.name}`,
+    title: `${DATA.name} | ${DATA.role}`,
     description: DATA.description,
     url: DATA.url,
-    siteName: `${DATA.name}`,
+    siteName: DATA.name,
     locale: "pt_BR",
     type: "website",
   },
@@ -74,12 +89,8 @@ export const metadata: Metadata = {
     },
   },
   twitter: {
-    title: `${DATA.name}`,
+    title: `${DATA.name} | ${DATA.role}`,
     card: "summary_large_image",
-  },
-  verification: {
-    google: "",
-    yandex: "",
   },
 };
 
@@ -90,39 +101,32 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning className={urbane.variable}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body
         className={cn(
-          "min-h-screen bg-background font-sans antialiased relative",
+          "min-h-dvh bg-background text-foreground font-sans antialiased",
         )}
       >
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark"
+          defaultTheme="light"
           enableSystem={false}
         >
-          <TooltipProvider delay={0} closeDelay={0}>
-            <div className="absolute inset-0 top-0 left-0 right-0 h-[180px] overflow-hidden z-0">
-              <LiquidGrid
-                mode="dots"
-                cellSize={20}
-                lineWidth={1.5}
-                radius={80}
-                intensity={60}
-                collide={false}
-                clickRipple={true}
-                style={{
-                  maskImage:
-                    "linear-gradient(to bottom, black 20%, transparent)",
-                  WebkitMaskImage:
-                    "linear-gradient(to bottom, black 20%, transparent)",
-                }}
-              />
-            </div>
-            <div className="relative z-10 max-w-2xl mx-auto py-12 pb-24 sm:py-24 px-6">
-              {children}
-            </div>
-            <Navbar />
-          </TooltipProvider>
+          <ToastProvider position="bottom-right">
+            {children}
+            <CommandMenu />
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>
