@@ -19,7 +19,7 @@ export function AutocompleteInput({
 }: Omit<AutocompletePrimitive.Input.Props, "size"> &
   Pick<InputProps, "shape" | "variant"> & {
     startAddon?: React.ReactNode;
-    size?: "sm" | "default" | "md" | "lg" | number;
+    size?: "sm" | "default" | "lg" | number;
     ref?: React.Ref<HTMLInputElement>;
   }): React.ReactElement {
   const variantSize = typeof size === "number" ? "default" : size;

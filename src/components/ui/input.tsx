@@ -16,7 +16,6 @@ export const inputVariants = cva(
     "[&_button]:transition-none",
     "[&_svg:not(button_*)]:text-muted-foreground focus-within:[&_svg:not(button_*)]:text-primary",
     "has-[[aria-invalid=true]]:[&_svg:not(button_*)]:text-destructive! data-invalid:[&_svg:not(button_*)]:text-destructive!",
-    "[&_button[data-variant=ghost]:hover]:text-foreground [&_button[data-variant=ghost]:hover_svg]:text-foreground [&_button[data-variant=ghost]]:text-muted-foreground focus-within:[&_button[data-variant=ghost]]:text-primary",
     "[&:not(:has([data-align=block-start],[data-align=block-end]))_button]:h-[calc(100%-0.5rem)]",
     "[&:not(:has([data-align=block-start],[data-align=block-end]))_button[data-size^=icon]]:aspect-square [&:not(:has([data-align=block-start],[data-align=block-end]))_button[data-size^=icon]]:w-auto",
     "[&:not(:has([data-align=block-start],[data-align=block-end]))_[data-slot=badge]:not([data-size=dot])]:h-[calc(100%-0.5rem)] [&:not(:has([data-align=block-start],[data-align=block-end]))_[data-slot=badge]:not([data-size=dot])]:px-3",
@@ -32,7 +31,6 @@ export const inputVariants = cva(
     variants: {
       shape: {
         pill: "rounded-full",
-        round: "rounded-full",
         rounded: "rounded-xl",
         square: "rounded-lg",
       },
@@ -40,15 +38,12 @@ export const inputVariants = cva(
         default:
           "h-10 gap-2.5 px-4 text-sm has-[>[data-slot=badge]:first-child]:ps-1 has-[>button:first-child]:ps-1 has-[>[data-slot=badge]:last-child]:pe-1 has-[>button:last-child]:pe-1 [&_svg:not([class*='size-'])]:size-4.5",
         lg: "h-12 gap-3 px-5 text-base has-[>[data-slot=badge]:first-child]:ps-1 has-[>button:first-child]:ps-1 has-[>[data-slot=badge]:last-child]:pe-1 has-[>button:last-child]:pe-1 [&_svg:not([class*='size-'])]:size-5",
-        md: "h-10 gap-2.5 px-4 text-sm has-[>[data-slot=badge]:first-child]:ps-1 has-[>button:first-child]:ps-1 has-[>[data-slot=badge]:last-child]:pe-1 has-[>button:last-child]:pe-1 [&_svg:not([class*='size-'])]:size-4.5",
         sm: "h-9 gap-2 px-3 text-sm has-[>[data-slot=badge]:first-child]:ps-1 has-[>button:first-child]:ps-1 has-[>[data-slot=badge]:last-child]:pe-1 has-[>button:last-child]:pe-1 [&_svg:not([class*='size-'])]:size-4",
       },
       variant: {
         filled:
           "bg-[color-mix(in_oklab,var(--color-background),var(--color-foreground)_6%)] shadow-[inset_0_0_0_0.0625rem_var(--color-border)]",
         outline:
-          "bg-background shadow-[inset_0_0_0_0.0625rem_var(--color-input)]",
-        outlined:
           "bg-background shadow-[inset_0_0_0_0.0625rem_var(--color-input)]",
       },
     },
