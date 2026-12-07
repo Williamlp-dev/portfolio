@@ -11,10 +11,10 @@ export function SectionHeading({
 }: SectionHeadingProps) {
   const copy = (
     <div className="space-y-1.5">
-      <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-balance text-foreground">
+      <h2 className="font-heading text-2xl font-semibold text-balance text-foreground sm:text-3xl">
         {title}
       </h2>
-      <p className="text-base text-muted-foreground text-pretty">
+      <p className="text-base text-pretty text-muted-foreground">
         {description}
       </p>
     </div>

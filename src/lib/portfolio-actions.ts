@@ -2,6 +2,7 @@
 
 import { toastManager } from "@/components/ui/toast";
 import { DATA } from "@/data/resume";
+import { gsap } from "@/lib/gsap";
 
 export type PortfolioSectionId =
   | "top"
@@ -26,16 +27,36 @@ export const EMAIL_COPY_COOLDOWN_MS = 2000;
 
 let lastEmailCopyAt = 0;
 
-export function scrollToPortfolioSection(id: PortfolioSectionId) {
+export function scrollToPortfolioSection(
+  id: PortfolioSectionId,
+  onSettled?: () => void,
+) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
 
-  if (id === "top") {
-    window.scrollTo({ top: 0, behavior });
+  if (id !== "top" && !document.getElementById(id)) {
+    onSettled?.();
     return;
   }
 
-  document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    onSettled?.();
+  };
+
+  gsap.to(window, {
+    duration: reduced ? 0 : 0.65,
+    scrollTo: {
+      y: id === "top" ? 0 : `#${id}`,
+      offsetY: id === "top" ? 0 : 24,
+      autoKill: true,
+      onAutoKill: finish,
+    },
+    ease: "power2.out",
+    overwrite: "auto",
+    onComplete: finish,
+  });
 }
 
 export async function copyPortfolioEmail(): Promise<

@@ -109,7 +109,6 @@
 
 @layer base {
   html {
-    scroll-behavior: smooth;
     scrollbar-color: var(--border) transparent;
     scrollbar-width: thin;
     -webkit-tap-highlight-color: transparent;
@@ -172,12 +171,6 @@
   textarea,
   select {
     font-size: 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
   }
 }
 

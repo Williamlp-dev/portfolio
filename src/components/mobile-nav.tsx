@@ -28,6 +28,9 @@ interface MobileNavProps {
 export function MobileNav({ activeSection, onSelectSection }: MobileNavProps) {
   const [open, setOpen] = useState(false);
   const pendingSectionRef = useRef<PortfolioSectionId | null>(null);
+  const activeItem =
+    PORTFOLIO_NAV_ITEMS.find((item) => item.id === activeSection) ??
+    PORTFOLIO_NAV_ITEMS[0];
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -56,19 +59,29 @@ export function MobileNav({ activeSection, onSelectSection }: MobileNavProps) {
 
   return (
     <div className="md:hidden">
-      <Button
-        variant="secondary"
-        size="icon-sm"
+      <button
+        type="button"
         onClick={() => setOpen(true)}
-        aria-label="Abrir menu de navegação"
+        aria-label={`Abrir menu de navegação. Seção atual: ${activeItem.label}`}
         aria-expanded={open}
         aria-haspopup="dialog"
+        className="inline-flex h-8 cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <Menu className="size-4" aria-hidden="true" />
-      </Button>
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full bg-accent"
+        />
+        <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground">
+          {activeItem.code}
+        </span>
+        <span>{activeItem.label}</span>
+        <Menu
+          className="ms-0.5 size-4 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </button>
 
       <Drawer
-        position="right"
         open={open}
         onOpenChange={(nextOpen) => {
           if (nextOpen) {

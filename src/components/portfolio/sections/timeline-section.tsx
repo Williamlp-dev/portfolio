@@ -54,8 +54,8 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
         </span>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col sm:flex-row gap-2.5 sm:gap-8">
-        <p className="sm:w-40 shrink-0 font-mono text-sm tabular-nums text-muted-foreground sm:pt-1.5 transition-[color] duration-200 ease-out group-data-[timeline-active=true]:text-foreground motion-reduce:transition-none">
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:gap-8">
+        <p className="shrink-0 font-mono text-sm tabular-nums text-muted-foreground transition-[color] duration-200 ease-out group-data-[timeline-active=true]:text-foreground sm:w-40 sm:pt-1.5 motion-reduce:transition-none">
           {entry.period}
         </p>
 
@@ -105,7 +105,7 @@ export function TimelineSection() {
   return (
     <section
       id="work"
-      className="scroll-mt-16 space-y-8 border-t border-dashed border-border pt-12 sm:pt-16"
+      className="scroll-mt-6 space-y-8 border-t border-dashed border-border pt-12 sm:pt-16"
     >
       <SectionHeading
         flightStop="work"

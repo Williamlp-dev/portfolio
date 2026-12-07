@@ -8,7 +8,7 @@ export function HeroSection() {
   return (
     <section
       id="top"
-      className="scroll-mt-16 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-8 sm:gap-12 pt-10 pb-2 sm:pt-20 sm:pb-6 lg:pt-24 lg:pb-8"
+      className="scroll-mt-6 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-8 sm:gap-12 pt-10 pb-2 sm:pt-20 sm:pb-6 lg:pt-24 lg:pb-8"
     >
       <div className="min-w-0 flex-1 space-y-6">
         <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-semibold leading-none text-balance text-foreground">

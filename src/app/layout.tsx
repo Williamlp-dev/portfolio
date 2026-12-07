@@ -115,11 +115,11 @@ export default function RootLayout({
       </head>
       <body
         className={cn(
-          "min-h-dvh bg-background text-foreground font-sans antialiased",
+          "min-h-svh bg-background text-foreground font-sans antialiased",
         )}
       >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <ToastProvider position="bottom-right">
+          <ToastProvider position="top-right">
             {children}
             <CommandMenu />
           </ToastProvider>

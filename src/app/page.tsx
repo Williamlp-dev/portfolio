@@ -11,7 +11,7 @@ export default function Page() {
   return (
     <PageFlightCanvas>
       <SiteHeader />
-      <main className="relative z-10 mx-auto max-w-5xl space-y-20 sm:space-y-28 lg:space-y-32 px-5 sm:px-8">
+      <main className="relative z-10 mx-auto max-w-5xl space-y-20 px-5 sm:space-y-28 sm:px-8 lg:space-y-32">
         <HeroSection />
         <ProjectsSection />
         <TimelineSection />

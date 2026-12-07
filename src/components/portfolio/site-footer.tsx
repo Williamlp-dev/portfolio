@@ -5,7 +5,7 @@ import { DATA } from "@/data/resume";
 
 export function SiteFooter() {
   return (
-    <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-dashed border-border pt-6 pb-12 text-sm text-muted-foreground">
+    <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-dashed border-border pt-6 pb-24 text-sm text-muted-foreground sm:pb-28">
       <p>
         © {new Date().getFullYear()} {DATA.name}
       </p>

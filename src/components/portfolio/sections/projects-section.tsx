@@ -23,7 +23,7 @@ export function ProjectsSection() {
   return (
     <section
       id="projects"
-      className="scroll-mt-16 space-y-8 border-t border-dashed border-border pt-12 sm:pt-16"
+      className="scroll-mt-6 space-y-8 border-t border-dashed border-border pt-12 sm:pt-16"
     >
       <SectionHeading
         flightStop="projects"
