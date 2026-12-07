@@ -1,5 +1,7 @@
 const STOP_IDS = ["launch", "projects", "work", "contact"] as const;
 
+export const FLIGHT_LAUNCH_DEADZONE_PX = 8;
+
 export const PLANE_OUTLINE_D =
   "M 34 0 L -22 -13.5 L -26 -11 L -22 0 L -26 11 L -22 13.5 Z";
 export const PLANE_CREASE_D =
@@ -66,9 +68,15 @@ function fmt(n: number) {
   return n.toFixed(1);
 }
 
-function symmetricS(x1: number, y1: number, x2: number, y2: number) {
+function symmetricS(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  maxHandle?: number,
+) {
   const dy = Math.max(40, y2 - y1);
-  const h = dy * 0.52;
+  const h = maxHandle ? Math.min(dy * 0.42, maxHandle) : dy * 0.52;
   return `C ${fmt(x1)} ${fmt(y1 + h)}, ${fmt(x2)} ${fmt(y2 - h)}, ${fmt(x2)} ${fmt(y2)}`;
 }
 
@@ -111,9 +119,6 @@ export function buildFlightGeometry(
   if (width < 200 || height < 400) return null;
 
   const containerRect = container.getBoundingClientRect();
-  const headerRect =
-    container.querySelector<HTMLElement>("header")?.getBoundingClientRect() ??
-    null;
   const projectArticles = Array.from(
     container.querySelectorAll<HTMLElement>("#projects article"),
   );
@@ -131,14 +136,11 @@ export function buildFlightGeometry(
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
 
-    const x = rect.left + rect.width / 2 - containerRect.left;
-    // Sticky header stays pinned during scroll; anchor launch to y=0 document top.
-    const y =
-      id === "launch" && headerRect
-        ? rect.top - headerRect.top + rect.height / 2
-        : rect.top + rect.height / 2 - containerRect.top;
-
-    stops.push({ id, x, y });
+    stops.push({
+      id,
+      x: rect.left + rect.width / 2 - containerRect.left,
+      y: rect.top + rect.height / 2 - containerRect.top,
+    });
   }
 
   const stopMap = new Map(stops.map((s) => [s.id, s]));
@@ -168,17 +170,23 @@ export function buildFlightGeometry(
     milestones.length > 0 ? milestones[milestones.length - 1] : sWork;
   const hasTimeline = milestones.length > 0 && timelineEnd.y > sWork.y + 20;
 
-  const margin = clamp(width * 0.04, 18, 56);
-  const rightFlank = sharkRect
-    ? Math.min(width - 24, sharkRect.right - containerRect.left + 26)
-    : width - margin;
+  const isMobile = width < 768;
+  const margin = clamp(width * 0.04, 14, 56);
+  // Keep enough inset on mobile so wings and nose never clip outside the viewport edge.
+  const rightFlank = isMobile
+    ? width - 24
+    : sharkRect
+      ? Math.min(width - 24, sharkRect.right - containerRect.left + 26)
+      : width - margin;
 
-  const heroArcX = clamp(
-    Math.max(sLaunch.x + 160, width * 0.58),
-    sLaunch.x + 90,
-    rightFlank - 32,
-  );
-  const heroArcY = lerp(sLaunch.y, sProjects.y, 0.52);
+  const heroArcX = isMobile
+    ? width - 28
+    : clamp(
+        Math.max(sLaunch.x + 160, width * 0.58),
+        sLaunch.x + 90,
+        rightFlank - 32,
+      );
+  const heroArcY = lerp(sLaunch.y, sProjects.y, isMobile ? 0.48 : 0.52);
 
   const sharkTop = sharkRect
     ? sharkRect.top - containerRect.top
@@ -202,25 +210,36 @@ export function buildFlightGeometry(
   const stackMidY = clamp(
     lerp(stackTop, stackBottom, 0.5),
     exitAnchor.y + 110,
-    sContact.y - 230,
+    sContact.y - (isMobile ? 130 : 230),
   );
 
-  const approachX = clamp(sContact.x - 170, margin + 24, width * 0.54);
-  const flareTopY = clamp(sContact.y - 116, stackMidY + 110, sContact.y - 68);
+  const approachX = isMobile
+    ? clamp(sContact.x - 86, width * 0.36, sContact.x - 42)
+    : clamp(sContact.x - 170, margin + 24, width * 0.54);
+  const flareTopY = isMobile
+    ? clamp(
+        Math.max(stackBottom + 14, sContact.y - 68),
+        stackMidY + 80,
+        sContact.y - 36,
+      )
+    : clamp(sContact.y - 116, stackMidY + 110, sContact.y - 68);
+
+  const curveMaxHandle = isMobile ? 180 : undefined;
 
   const launchDx = heroArcX - sLaunch.x;
-  const launchHandleX = clamp(launchDx * 0.22, 42, 84);
-  const launchBendY = lerp(sLaunch.y, heroArcY, 0.34);
+  const launchHandleX = clamp(launchDx * 0.2, 28, 56);
+  const launchDropY = clamp(launchHandleX * 0.25, 6, 14);
+  const launchBendY = lerp(sLaunch.y + 42, heroArcY, 0.28);
   const seg0 = [
     `M ${fmt(sLaunch.x)} ${fmt(sLaunch.y)}`,
-    `C ${fmt(sLaunch.x + launchHandleX)} ${fmt(sLaunch.y)}, ${fmt(heroArcX)} ${fmt(launchBendY)}, ${fmt(heroArcX)} ${fmt(heroArcY)}`,
-    symmetricS(heroArcX, heroArcY, sProjects.x, sProjects.y),
+    `C ${fmt(sLaunch.x + launchHandleX)} ${fmt(sLaunch.y + launchDropY)}, ${fmt(heroArcX)} ${fmt(launchBendY)}, ${fmt(heroArcX)} ${fmt(heroArcY)}`,
+    symmetricS(heroArcX, heroArcY, sProjects.x, sProjects.y, curveMaxHandle),
   ].join(" ");
 
   const seg1 = [
     `M ${fmt(sProjects.x)} ${fmt(sProjects.y)}`,
-    symmetricS(sProjects.x, sProjects.y, rightFlank, sharkMidY),
-    symmetricS(rightFlank, sharkMidY, sWork.x, sWork.y),
+    symmetricS(sProjects.x, sProjects.y, rightFlank, sharkMidY, curveMaxHandle),
+    symmetricS(rightFlank, sharkMidY, sWork.x, sWork.y, curveMaxHandle),
   ].join(" ");
 
   const segTimeline = hasTimeline
@@ -234,8 +253,8 @@ export function buildFlightGeometry(
   const flareDy = Math.max(48, sContact.y - flareTopY);
   const segExit = [
     `M ${fmt(sWork.x)} ${fmt(exitAnchor.y)}`,
-    symmetricS(sWork.x, exitAnchor.y, rightFlank, stackMidY),
-    symmetricS(rightFlank, stackMidY, approachX, flareTopY),
+    symmetricS(sWork.x, exitAnchor.y, rightFlank, stackMidY, curveMaxHandle),
+    symmetricS(rightFlank, stackMidY, approachX, flareTopY, curveMaxHandle),
     `C ${fmt(approachX)} ${fmt(flareTopY + flareDy * 0.58)}, ${fmt(sContact.x - flareDx * 0.58)} ${fmt(sContact.y)}, ${fmt(sContact.x)} ${fmt(sContact.y)}`,
   ].join(" ");
 

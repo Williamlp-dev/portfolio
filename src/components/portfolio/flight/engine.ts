@@ -29,7 +29,7 @@ interface PathLookupTable {
 }
 
 const LUT_STEP_PX = 8;
-const LAUNCH_DEADZONE_PX = 12;
+const MOBILE_BOTTOM_BAR_BUFFER_PX = 100;
 const IDLE_SWAY_HOLD_MS = 3800;
 const IDLE_SWAY_FADE_MS = 1400;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -72,13 +72,15 @@ function samplePathPoint(lut: PathLookupTable, dist: number) {
     const last = lut.count - 1;
     return { x: lut.xs[last], y: lut.ys[last] };
   }
-  const exact = clamped / lut.step;
-  const idx = Math.min(lut.count - 2, Math.floor(exact));
+  const idx = Math.min(lut.count - 2, Math.floor(clamped / lut.step));
   const nextDist =
     idx === lut.count - 2 ? lut.totalLength : (idx + 1) * lut.step;
   const baseDist = idx * lut.step;
-  const span = Math.max(0.001, nextDist - baseDist);
-  const t = clamp((clamped - baseDist) / span, 0, 1);
+  const t = clamp(
+    (clamped - baseDist) / Math.max(0.001, nextDist - baseDist),
+    0,
+    1,
+  );
 
   return {
     x: lut.xs[idx] + (lut.xs[idx + 1] - lut.xs[idx]) * t,
@@ -116,10 +118,10 @@ function buildScrollAnchors(
   viewportHeight: number,
   maxScroll: number,
 ) {
-  const focusOffset = viewportHeight * 0.36;
+  const focusOffset = viewportHeight * 0.46;
   const anchors: number[] = [0];
   for (let i = 1; i < anchorYs.length - 1; i++) {
-    const raw = (anchorYs[i] - focusOffset - LAUNCH_DEADZONE_PX) / maxScroll;
+    const raw = (anchorYs[i] - focusOffset) / maxScroll;
     const minAllowed = anchors[i - 1] + 0.04;
     const remaining = anchorYs.length - 1 - i;
     const maxAllowed = 1 - remaining * 0.04;
@@ -129,26 +131,67 @@ function buildScrollAnchors(
   return anchors;
 }
 
+function findDistForY(lut: PathLookupTable, targetY: number) {
+  const last = lut.count - 1;
+  if (targetY <= lut.ys[0]) return 0;
+  if (targetY >= lut.ys[last]) return lut.totalLength;
+
+  let lo = 0;
+  let hi = last;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (lut.ys[mid] <= targetY) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+
+  const y0 = lut.ys[lo];
+  const y1 = lut.ys[hi];
+  const t = clamp((targetY - y0) / Math.max(0.001, y1 - y0), 0, 1);
+  const d0 = lo * lut.step;
+  const d1 = hi === last ? lut.totalLength : hi * lut.step;
+  return d0 + (d1 - d0) * t;
+}
+
 function mapProgressToDistance(
   progress: number,
   scrollAnchors: number[],
+  anchorYs: number[],
   lengths: number[],
-  totalLength: number,
+  lut: PathLookupTable,
 ) {
   const p = clamp(progress, 0, 1);
   if (p <= 0.0004) return 0;
-  if (p >= 0.9996) return totalLength;
+  if (p >= 0.9996) return lut.totalLength;
 
   for (let i = 0; i < scrollAnchors.length - 1; i++) {
     const startS = scrollAnchors[i];
     const endS = scrollAnchors[i + 1];
     if (p <= endS || i === scrollAnchors.length - 2) {
-      const span = Math.max(0.0001, endS - startS);
-      const t = clamp((p - startS) / span, 0, 1);
-      return lengths[i] + t * (lengths[i + 1] - lengths[i]);
+      const linearT = clamp(
+        (p - startS) / Math.max(0.0001, endS - startS),
+        0,
+        1,
+      );
+      const t = i === 0 ? 1 - (1 - linearT) ** 1.35 : linearT;
+      const distArc = lengths[i] + t * (lengths[i + 1] - lengths[i]);
+      const targetY = anchorYs[i] + t * (anchorYs[i + 1] - anchorYs[i]);
+      const distY = clamp(
+        findDistForY(lut, targetY),
+        lengths[i],
+        lengths[i + 1],
+      );
+      const landingBlend = smoothstep(
+        lut.totalLength - 180,
+        lut.totalLength,
+        distArc,
+      );
+      return distY + (distArc - distY) * landingBlend;
     }
   }
-  return totalLength;
+  return lut.totalLength;
 }
 
 function computeElevationArch(
@@ -166,8 +209,7 @@ function computeElevationArch(
     if (dist >= start && dist <= end) {
       const cfg = legConfigs[i] ?? { peak: 0.5, peakPos: 0.5, power: 1.35 };
       if (cfg.peak === 0) return 0;
-      const span = Math.max(1, end - start);
-      const t = clamp((dist - start) / span, 0, 1);
+      const t = clamp((dist - start) / Math.max(1, end - start), 0, 1);
       const warpExp = Math.log(0.5) / Math.log(cfg.peakPos);
       const u = t > 0 ? t ** warpExp : 0;
       const arch = Math.sin(Math.PI * u) ** cfg.power * cfg.peak;
@@ -194,6 +236,22 @@ function computeGroundAltitude(
   );
 }
 
+function computeFlightAngle(
+  rawAngle: number,
+  safeDist: number,
+  landingFactor: number,
+  swayYawDeg = 0,
+) {
+  const takeoffAngleBlend = smoothstep(0, 44, safeDist);
+  const flightAngle = (((rawAngle + 540) % 360) - 180) * takeoffAngleBlend;
+  const landingAngleDelta = ((-4 - flightAngle + 540) % 360) - 180;
+  return (
+    flightAngle +
+    swayYawDeg * (1 - landingFactor) +
+    landingAngleDelta * landingFactor
+  );
+}
+
 function computeGliderSway(
   dist: number,
   totalLength: number,
@@ -201,9 +259,8 @@ function computeGliderSway(
   airspeed: number,
   idleDecay: number,
   nowMs: number,
-  reducedMotion: boolean,
 ) {
-  if (reducedMotion || idleDecay <= 0.001) {
+  if (idleDecay <= 0.001) {
     return { roll: 0, yawDeg: 0, perp: 0, bobY: 0 };
   }
 
@@ -278,10 +335,7 @@ export function attachFlightEngine(
   const midStopElements = Array.from(
     container.querySelectorAll<SVGGElement>("[data-flight-mid-stop]"),
   )
-    .map((el) => ({
-      el,
-      index: Number(el.dataset.flightMidStop),
-    }))
+    .map((el) => ({ el, index: Number(el.dataset.flightMidStop) }))
     .filter((entry) => !Number.isNaN(entry.index));
 
   const workStop = geometry.stops.find((s) => s.id === "work");
@@ -301,23 +355,248 @@ export function attachFlightEngine(
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
-  const isCompact = geometry.width < 640;
+  const isMobile = geometry.width < 768;
+  const isCompact = isMobile || window.matchMedia("(pointer: coarse)").matches;
 
   let viewportWidth = Math.max(1, window.innerWidth);
   let viewportHeight = Math.max(1, window.innerHeight);
-  let maxScroll = Math.max(
-    1,
-    geometry.height - viewportHeight - LAUNCH_DEADZONE_PX,
-  );
+
+  const getEndScroll = () => {
+    const bottomLimit = container.offsetHeight - window.innerHeight;
+    if (!isCompact) return Math.max(1, bottomLimit);
+    const contactStop = geometry.stops[geometry.stops.length - 1];
+    const contactCentered = contactStop
+      ? contactStop.y - window.innerHeight * 0.46
+      : bottomLimit - MOBILE_BOTTOM_BAR_BUFFER_PX;
+    return Math.max(
+      1,
+      Math.min(bottomLimit - MOBILE_BOTTOM_BAR_BUFFER_PX, contactCentered),
+    );
+  };
+
+  let maxScroll = Math.max(1, getEndScroll());
   let scrollAnchors = buildScrollAnchors(
     geometry.anchorYs,
     viewportHeight,
     maxScroll,
   );
   let isDark = document.documentElement.classList.contains("dark");
+  let lastReached = -1;
+
+  const cache = {
+    trailClipBottom: -1,
+    dartRoll: Number.NaN,
+    dartElevation: Number.NaN,
+    planeTransform: "",
+    planeFilter: "",
+    shadowTransform: "",
+    shadowAlpha: "",
+  };
+
+  const refreshMetrics = (start: number, end: number) => {
+    viewportWidth = Math.max(1, window.innerWidth);
+    viewportHeight = Math.max(1, window.innerHeight);
+    maxScroll = Math.max(1, end - start);
+    scrollAnchors = buildScrollAnchors(
+      geometry.anchorYs,
+      viewportHeight,
+      maxScroll,
+    );
+  };
+
+  const syncStopStamps = (safeDist: number) => {
+    for (const milestone of timelineMilestones) {
+      const nextActive = safeDist + 16 >= milestone.dist ? "true" : "false";
+      if (milestone.row.dataset.timelineActive !== nextActive) {
+        milestone.row.dataset.timelineActive = nextActive;
+      }
+    }
+
+    let reached = 0;
+    for (let i = 0; i < stopLengths.length; i++) {
+      if (safeDist + 28 >= stopLengths[i]) {
+        reached = i;
+      }
+    }
+    if (reached === lastReached) return;
+    lastReached = reached;
+
+    for (let i = 0; i < stopElements.length; i++) {
+      const { stop, stamp } = stopElements[i];
+      const active = i <= reached ? "true" : "false";
+      if (stop) stop.dataset.flightActive = active;
+      if (stamp) stamp.dataset.flightActive = active;
+    }
+
+    for (const mid of midStopElements) {
+      const active = mid.index <= reached ? "true" : "false";
+      if (mid.el.dataset.flightActive !== active) {
+        mid.el.dataset.flightActive = active;
+      }
+    }
+  };
+
+  const updateTrailClip = (safeDist: number, ptY: number) => {
+    const nextClipBottom =
+      safeDist <= 2
+        ? geometry.height
+        : safeDist >= totalLength - 6
+          ? 0
+          : Math.max(0, geometry.height - ptY - 4);
+    if (Math.abs(nextClipBottom - cache.trailClipBottom) >= 1) {
+      trailClip.style.clipPath = `inset(0px 0px ${nextClipBottom.toFixed(0)}px 0px)`;
+      cache.trailClipBottom = nextClipBottom;
+    }
+  };
+
+  const writeFlightNodes = (
+    planeX: number,
+    planeY: number,
+    angle: number,
+    scaleX: number,
+    scaleY: number,
+    shadowX: number,
+    shadowY: number,
+    shadowScale: number,
+    shadowAlpha: number,
+  ) => {
+    const nextPlaneTransform = `translate3d(${planeX.toFixed(2)}px, ${planeY.toFixed(2)}px, 0) rotate(${angle.toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+    if (nextPlaneTransform !== cache.planeTransform) {
+      planeNode.style.transform = nextPlaneTransform;
+      cache.planeTransform = nextPlaneTransform;
+    }
+
+    const nextShadowTransform = `translate3d(${shadowX.toFixed(2)}px, ${shadowY.toFixed(2)}px, 0) rotate(${angle.toFixed(2)}deg) scale(${shadowScale.toFixed(3)}, ${(shadowScale * 0.88).toFixed(3)})`;
+    if (nextShadowTransform !== cache.shadowTransform) {
+      shadowNode.style.transform = nextShadowTransform;
+      cache.shadowTransform = nextShadowTransform;
+    }
+
+    const nextShadowAlpha = shadowAlpha.toFixed(2);
+    if (nextShadowAlpha !== cache.shadowAlpha) {
+      shadowNode.style.opacity = nextShadowAlpha;
+      cache.shadowAlpha = nextShadowAlpha;
+    }
+  };
+
+  const getDistance = (progress: number) =>
+    mapProgressToDistance(
+      progress,
+      scrollAnchors,
+      geometry.anchorYs,
+      lengths,
+      pathLut,
+    );
+
+  if (isCompact || reducedMotion) {
+    trailClip.style.display = isMobile ? "none" : "";
+    planeNode.style.filter = "";
+
+    const proxy = { progress: 0 };
+
+    const paintCompact = (progress: number) => {
+      const safeDist = getDistance(progress);
+      const pt = samplePathPoint(pathLut, safeDist);
+      const rawAngle = sampleForwardAngle(pathLut, safeDist);
+      const elevation = computeElevationArch(
+        safeDist,
+        lengths,
+        hasTimeline,
+        reducedMotion,
+      );
+
+      if (!isMobile) {
+        updateTrailClip(safeDist, pt.y);
+      }
+
+      const takeoffFactor = smoothstep(0, 110, safeDist);
+      const landingFactor = smoothstep(
+        totalLength - 180,
+        totalLength,
+        safeDist,
+      );
+      const stopBaseScale = isMobile
+        ? 0.6 + 0.08 * takeoffFactor + 0.22 * landingFactor
+        : 0.6 + 0.2 * takeoffFactor + 0.1 * landingFactor;
+      const baseScale =
+        stopBaseScale * (1 / (1 - elevation * (isMobile ? 0.16 : 0.24)));
+      const scaleY = baseScale * (1 - landingFactor * 0.12);
+      const finalAngle = computeFlightAngle(rawAngle, safeDist, landingFactor);
+
+      const edgePad = isMobile
+        ? Math.max(22, 28 * baseScale)
+        : Math.min(geometry.width * 0.14, 26 * baseScale + 10);
+      const planeX =
+        safeDist <= 0.5 ? pt.x : clamp(pt.x, edgePad, geometry.width - edgePad);
+      const planeY = safeDist <= 0.5 ? pt.y : pt.y - elevation * 5;
+
+      const altitude = computeGroundAltitude(
+        safeDist,
+        totalLength,
+        elevation,
+        0,
+      );
+      const shadowScale = stopBaseScale * (1 + elevation * 0.12);
+      const shadowAlpha = isDark
+        ? clamp(0.3 - elevation * 0.12, 0.16, 0.3)
+        : clamp(0.14 - elevation * 0.06, 0.08, 0.14);
+
+      writeFlightNodes(
+        planeX,
+        planeY,
+        finalAngle,
+        baseScale,
+        scaleY,
+        planeX + altitude * (isMobile ? 0.35 : 0.55),
+        planeY + altitude * (isMobile ? 0.55 : 0.85),
+        shadowScale,
+        shadowAlpha,
+      );
+      syncStopStamps(safeDist);
+    };
+
+    const scrubTween = gsap.to(proxy, {
+      progress: 1,
+      ease: "none",
+      onUpdate: () => paintCompact(proxy.progress),
+      scrollTrigger: {
+        start: 0,
+        end: getEndScroll,
+        scrub: reducedMotion ? true : 0.08,
+        invalidateOnRefresh: true,
+        onRefresh: (self) => {
+          refreshMetrics(self.start, self.end);
+          proxy.progress = self.progress;
+          paintCompact(self.progress);
+        },
+      },
+    });
+
+    const initialProgress = scrubTween.scrollTrigger?.progress ?? 0;
+    proxy.progress = initialProgress;
+    paintCompact(initialProgress);
+    planeLayer.style.opacity = "1";
+
+    const themeObserver = new MutationObserver(() => {
+      isDark = document.documentElement.classList.contains("dark");
+      paintCompact(proxy.progress);
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+
+    return () => {
+      scrubTween.scrollTrigger?.kill();
+      scrubTween.kill();
+      themeObserver.disconnect();
+    };
+  }
+
+  trailClip.style.display = "";
 
   const getSignedCurvatureRoll = (dist: number, elevation: number) => {
-    if (reducedMotion || dist <= 16 || dist >= totalLength - 16) return 0;
+    if (dist <= 16 || dist >= totalLength - 16) return 0;
     const prevA = sampleForwardAngle(pathLut, Math.max(0, dist - 85));
     const nextA = sampleForwardAngle(pathLut, Math.min(totalLength, dist + 85));
     const turn = ((nextA - prevA + 540) % 360) - 180;
@@ -337,71 +616,19 @@ export function attachFlightEngine(
     targetPtrY: 0,
     ptrX: 0,
     ptrY: 0,
-    lastReached: -1,
     lastActivityMs: performance.now(),
     lastPlaneY: geometry.stops[0]?.y ?? 32,
     tickerActive: false,
   };
 
-  const cache = {
-    trailClipBottom: -1,
-    dartRoll: Number.NaN,
-    dartElevation: Number.NaN,
-    planeTransform: "",
-    planeFilter: "",
-    shadowTransform: "",
-    shadowAlpha: "",
-  };
-
-  const syncStopStamps = (safeDist: number) => {
-    for (const milestone of timelineMilestones) {
-      const nextActive = safeDist + 16 >= milestone.dist ? "true" : "false";
-      if (milestone.row.dataset.timelineActive !== nextActive) {
-        milestone.row.dataset.timelineActive = nextActive;
-      }
-    }
-
-    let reached = 0;
-    for (let i = 0; i < stopLengths.length; i++) {
-      if (safeDist + 28 >= stopLengths[i]) {
-        reached = i;
-      }
-    }
-    if (reached === state.lastReached) return;
-    state.lastReached = reached;
-
-    for (let i = 0; i < stopElements.length; i++) {
-      const { stop, stamp } = stopElements[i];
-      const active = i <= reached ? "true" : "false";
-      if (stop) stop.dataset.flightActive = active;
-      if (stamp) stamp.dataset.flightActive = active;
-    }
-
-    for (const mid of midStopElements) {
-      const active = mid.index <= reached ? "true" : "false";
-      if (mid.el.dataset.flightActive !== active) {
-        mid.el.dataset.flightActive = active;
-      }
-    }
-  };
-
-  const paint = (airspeed: number, idleDecay: number, nowMs: number) => {
+  const paintDesktop = (airspeed: number, idleDecay: number, nowMs: number) => {
     const safeDist = clamp(state.dist, 0, totalLength);
     const pt = samplePathPoint(pathLut, safeDist);
     const scrollY = window.scrollY;
 
-    const nextClipBottom =
-      safeDist <= 2
-        ? geometry.height
-        : safeDist >= totalLength - 6
-          ? 0
-          : Math.max(0, geometry.height - pt.y - 4);
-    if (Math.abs(nextClipBottom - cache.trailClipBottom) >= 1) {
-      trailClip.style.clipPath = `inset(0px 0px ${nextClipBottom.toFixed(0)}px 0px)`;
-      cache.trailClipBottom = nextClipBottom;
-    }
+    updateTrailClip(safeDist, pt.y);
 
-    const takeoffFactor = smoothstep(0, 140, safeDist);
+    const takeoffFactor = smoothstep(0, 110, safeDist);
     const landingFactor = smoothstep(totalLength - 180, totalLength, safeDist);
     const sway = computeGliderSway(
       safeDist,
@@ -410,30 +637,25 @@ export function attachFlightEngine(
       airspeed,
       idleDecay,
       nowMs,
-      reducedMotion,
     );
     const effectiveRoll = clamp(state.roll + sway.roll, -0.58, 0.58);
 
     const stopBaseScale = 0.6 + 0.2 * takeoffFactor + 0.1 * landingFactor;
-    const zMax = isCompact ? 0.28 : 0.535;
-    const perspective = 1 / (1 - state.elevation * zMax);
+    const perspective = 1 / (1 - state.elevation * 0.535);
     const baseScale = stopBaseScale * perspective;
     const scaleY =
       baseScale * (1 - Math.abs(effectiveRoll) * 0.14 - landingFactor * 0.12);
-
-    const landingAngleDelta = ((-4 - state.angle + 540) % 360) - 180;
-    const finalAngle =
-      safeDist <= 0.5
-        ? 0
-        : state.angle +
-          sway.yawDeg * (1 - landingFactor) +
-          landingAngleDelta * landingFactor;
+    const finalAngle = computeFlightAngle(
+      state.angle,
+      safeDist,
+      landingFactor,
+      sway.yawDeg,
+    );
 
     if (
-      !isCompact &&
-      (Number.isNaN(cache.dartRoll) ||
-        Math.abs(effectiveRoll - cache.dartRoll) >= 0.012 ||
-        Math.abs(state.elevation - cache.dartElevation) >= 0.015)
+      Number.isNaN(cache.dartRoll) ||
+      Math.abs(effectiveRoll - cache.dartRoll) >= 0.012 ||
+      Math.abs(state.elevation - cache.dartElevation) >= 0.015
     ) {
       const dart = computePaperDartFrame(effectiveRoll, state.elevation);
       centerFold.setAttribute("d", dart.centerFoldD);
@@ -456,11 +678,6 @@ export function attachFlightEngine(
       -viewportHeight * 0.24,
       viewportHeight * 0.24,
     );
-    const pxGain = (perspective - 1) * (isCompact ? 0.06 : 0.18);
-    const pyGain = (perspective - 1) * (isCompact ? 0.08 : 0.2);
-    const pointerShiftX = -state.ptrX * 26 * state.elevation;
-    const pointerShiftY = -state.ptrY * 20 * state.elevation;
-
     const rad = finalAngle * DEG_TO_RAD;
     const swayDx = -Math.sin(rad) * sway.perp;
     const swayDy = Math.cos(rad) * sway.perp + sway.bobY;
@@ -470,76 +687,57 @@ export function attachFlightEngine(
       safeDist <= 0.5
         ? pt.x
         : clamp(
-            pt.x + (pt.x - camX) * pxGain + pointerShiftX + swayDx,
+            pt.x +
+              (pt.x - camX) * (perspective - 1) * 0.18 -
+              state.ptrX * 26 * state.elevation +
+              swayDx,
             edgePad,
             geometry.width - edgePad,
           );
-    const rawPlaneY =
+    const planeY =
       safeDist <= 0.5
         ? pt.y
         : pt.y +
-          clampedRelY * pyGain -
-          state.elevation * (isCompact ? 8 : 22) +
-          pointerShiftY +
+          clampedRelY * (perspective - 1) * 0.2 -
+          state.elevation * 22 -
+          state.ptrY * 20 * state.elevation +
           swayDy;
-    const planeY = safeDist <= 0.5 ? pt.y : Math.max(rawPlaneY, scrollY + 28);
     state.lastPlaneY = planeY;
 
-    const nextPlaneTransform = `translate3d(${planeX.toFixed(1)}px, ${planeY.toFixed(1)}px, 0) rotate(${finalAngle.toFixed(1)}deg) scale(${baseScale.toFixed(3)}, ${scaleY.toFixed(3)})`;
-    if (nextPlaneTransform !== cache.planeTransform) {
-      planeNode.style.transform = nextPlaneTransform;
-      cache.planeTransform = nextPlaneTransform;
-    }
-
-    if (!isCompact && !reducedMotion) {
-      const rawDof = smoothstep(0.65, 1.0, state.elevation) * 0.9;
-      const quantizedDof =
-        rawDof > 0.6 ? "blur(0.85px)" : rawDof > 0.25 ? "blur(0.45px)" : "";
-      if (quantizedDof !== cache.planeFilter) {
-        planeNode.style.filter = quantizedDof;
-        cache.planeFilter = quantizedDof;
-      }
+    const rawDof = smoothstep(0.65, 1.0, state.elevation) * 0.9;
+    const quantizedDof =
+      rawDof > 0.6 ? "blur(0.85px)" : rawDof > 0.25 ? "blur(0.45px)" : "";
+    if (quantizedDof !== cache.planeFilter) {
+      planeNode.style.filter = quantizedDof;
+      cache.planeFilter = quantizedDof;
     }
 
     const liveAltitude = Math.max(1.6, state.altitude - sway.bobY * 0.45);
-    const shadowDx = liveAltitude * (isCompact ? 0.6 : 1.05);
-    const shadowDy = liveAltitude * (isCompact ? 0.9 : 1.55);
     const shadowScale = stopBaseScale * (1 + state.elevation * 0.22);
-    const nextShadowTransform = `translate3d(${(pt.x + shadowDx).toFixed(1)}px, ${(pt.y + shadowDy).toFixed(1)}px, 0) rotate(${finalAngle.toFixed(1)}deg) scale(${shadowScale.toFixed(3)}, ${(shadowScale * 0.88).toFixed(3)})`;
-    if (nextShadowTransform !== cache.shadowTransform) {
-      shadowNode.style.transform = nextShadowTransform;
-      cache.shadowTransform = nextShadowTransform;
-    }
+    const shadowAlpha = isDark
+      ? clamp(0.48 - state.elevation * 0.2, 0.24, 0.48)
+      : clamp(0.24 - state.elevation * 0.1, 0.12, 0.24);
 
-    const nextShadowAlpha = (
-      isDark
-        ? clamp(0.48 - state.elevation * 0.2, 0.24, 0.48)
-        : clamp(0.24 - state.elevation * 0.1, 0.12, 0.24)
-    ).toFixed(2);
-    if (nextShadowAlpha !== cache.shadowAlpha) {
-      shadowNode.style.opacity = nextShadowAlpha;
-      cache.shadowAlpha = nextShadowAlpha;
-    }
-
+    writeFlightNodes(
+      planeX,
+      planeY,
+      finalAngle,
+      baseScale,
+      scaleY,
+      pt.x + liveAltitude * 1.05,
+      pt.y + liveAltitude * 1.55,
+      shadowScale,
+      shadowAlpha,
+    );
     syncStopStamps(safeDist);
   };
 
-  const snapToProgress = (progress: number) => {
-    const dist = mapProgressToDistance(
-      progress,
-      scrollAnchors,
-      lengths,
-      totalLength,
-    );
+  const snapDesktop = (progress: number) => {
+    const dist = getDistance(progress);
     state.dist = dist;
     state.prevDist = dist;
     state.angle = sampleForwardAngle(pathLut, dist);
-    state.elevation = computeElevationArch(
-      dist,
-      lengths,
-      hasTimeline,
-      reducedMotion,
-    );
+    state.elevation = computeElevationArch(dist, lengths, hasTimeline, false);
     state.roll = getSignedCurvatureRoll(dist, state.elevation);
     state.altitude = computeGroundAltitude(
       dist,
@@ -547,7 +745,7 @@ export function attachFlightEngine(
       state.elevation,
       0,
     );
-    paint(0, 0, performance.now());
+    paintDesktop(0, 0, performance.now());
   };
 
   const stopTicker = () => {
@@ -560,12 +758,7 @@ export function attachFlightEngine(
     const dt = clamp(deltaTimeMs / 16.6667, 0.25, 2.0);
     const nowMs = performance.now();
 
-    const nextDist = mapProgressToDistance(
-      proxy.progress,
-      scrollAnchors,
-      lengths,
-      totalLength,
-    );
+    const nextDist = getDistance(proxy.progress);
     const stepDist = nextDist - state.prevDist;
     state.prevDist = nextDist;
     state.dist = nextDist;
@@ -577,7 +770,7 @@ export function attachFlightEngine(
       state.dist,
       lengths,
       hasTimeline,
-      reducedMotion,
+      false,
     );
     const targetRoll = getSignedCurvatureRoll(state.dist, targetElevation);
     const targetAltitude = computeGroundAltitude(
@@ -599,30 +792,24 @@ export function attachFlightEngine(
       Math.abs(ptrDiffY) < 0.004;
 
     const idleElapsed = nowMs - state.lastActivityMs;
-    const idleDecay = isCompact
-      ? smoothstep(0.08, 1.4, airspeed)
-      : 1 -
-        smoothstep(
-          IDLE_SWAY_HOLD_MS,
-          IDLE_SWAY_HOLD_MS + IDLE_SWAY_FADE_MS,
-          idleElapsed,
-        );
+    const idleDecay =
+      1 -
+      smoothstep(
+        IDLE_SWAY_HOLD_MS,
+        IDLE_SWAY_HOLD_MS + IDLE_SWAY_FADE_MS,
+        idleElapsed,
+      );
 
     const scrollY = window.scrollY;
     const isPlaneVisible =
       state.lastPlaneY >= scrollY - 140 &&
       state.lastPlaneY <= scrollY + viewportHeight + 140;
 
-    const shouldKeepRunning =
-      !reducedMotion &&
-      !document.hidden &&
-      (!settled ||
-        (!isCompact &&
-          state.elevation > 0.04 &&
-          isPlaneVisible &&
-          idleDecay > 0.001));
-
-    if (!shouldKeepRunning) {
+    if (
+      document.hidden ||
+      (settled &&
+        !(state.elevation > 0.04 && isPlaneVisible && idleDecay > 0.001))
+    ) {
       state.angle = targetAngle;
       state.elevation = targetElevation;
       state.roll = targetRoll;
@@ -634,13 +821,13 @@ export function attachFlightEngine(
       );
       state.ptrX = state.targetPtrX;
       state.ptrY = state.targetPtrY;
-      paint(0, 0, nowMs);
+      paintDesktop(0, 0, nowMs);
       stopTicker();
       return;
     }
 
-    const kSmooth = dampFactor(isCompact ? 0.34 : 0.22, dt);
-    const kAngle = dampFactor(isCompact ? 0.4 : 0.3, dt);
+    const kSmooth = dampFactor(0.24, dt);
+    const kAngle = dampFactor(0.38, dt);
     const kPtr = dampFactor(0.12, dt);
     state.angle += angleDelta * kAngle;
     state.elevation += (targetElevation - state.elevation) * kSmooth;
@@ -649,92 +836,69 @@ export function attachFlightEngine(
     state.ptrX += ptrDiffX * kPtr;
     state.ptrY += ptrDiffY * kPtr;
 
-    paint(airspeed, idleDecay, nowMs);
+    paintDesktop(airspeed, idleDecay, nowMs);
   };
 
-  const ensureTicker = () => {
-    if (reducedMotion) {
-      snapToProgress(proxy.progress);
-      return;
-    }
+  const wakeDesktop = () => {
+    state.lastActivityMs = performance.now();
     if (!state.tickerActive) {
       state.tickerActive = true;
       gsap.ticker.add(onTick);
+      onTick(0, 16.6667);
     }
   };
 
   const scrubTween = gsap.to(proxy, {
     progress: 1,
     ease: "none",
-    onUpdate: () => {
-      state.lastActivityMs = performance.now();
-      ensureTicker();
-    },
+    onUpdate: wakeDesktop,
     scrollTrigger: {
-      trigger: container,
-      start: `top+=${LAUNCH_DEADZONE_PX} top`,
-      end: "bottom bottom",
-      scrub: reducedMotion ? true : isCompact ? 0.15 : 0.42,
+      start: 0,
+      end: getEndScroll,
+      scrub: 0.22,
       invalidateOnRefresh: true,
+      onUpdate: wakeDesktop,
       onRefresh: (self) => {
-        viewportWidth = Math.max(1, window.innerWidth);
-        viewportHeight = Math.max(1, window.innerHeight);
-        maxScroll = Math.max(1, self.end - self.start);
-        scrollAnchors = buildScrollAnchors(
-          geometry.anchorYs,
-          viewportHeight,
-          maxScroll,
-        );
+        refreshMetrics(self.start, self.end);
         proxy.progress = self.progress;
-        snapToProgress(self.progress);
-      },
-      onUpdate: () => {
-        state.lastActivityMs = performance.now();
-        ensureTicker();
+        snapDesktop(self.progress);
       },
     },
   });
 
   const initialProgress = scrubTween.scrollTrigger?.progress ?? 0;
   proxy.progress = initialProgress;
-  snapToProgress(initialProgress);
+  snapDesktop(initialProgress);
   planeLayer.style.opacity = "1";
-  if (!reducedMotion && !isCompact && state.elevation > 0.04) {
-    ensureTicker();
+  if (state.elevation > 0.04) {
+    wakeDesktop();
   }
 
   const onVisibilityChange = () => {
     if (document.hidden) {
       stopTicker();
-    } else if (!reducedMotion && !isCompact && state.elevation > 0.04) {
-      state.lastActivityMs = performance.now();
-      ensureTicker();
+    } else if (state.elevation > 0.04) {
+      wakeDesktop();
     }
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (reducedMotion || isCompact || e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse") return;
     state.targetPtrX = clamp((e.clientX / viewportWidth - 0.5) * 2, -1, 1);
     state.targetPtrY = clamp((e.clientY / viewportHeight - 0.5) * 2, -1, 1);
-    if (state.elevation > 0.03) {
-      state.lastActivityMs = performance.now();
-      ensureTicker();
-    }
+    if (state.elevation > 0.03) wakeDesktop();
   };
 
   const onPointerLeave = () => {
     if (state.targetPtrX === 0 && state.targetPtrY === 0) return;
     state.targetPtrX = 0;
     state.targetPtrY = 0;
-    if (state.elevation > 0.03) {
-      state.lastActivityMs = performance.now();
-      ensureTicker();
-    }
+    if (state.elevation > 0.03) wakeDesktop();
   };
 
   const themeObserver = new MutationObserver(() => {
     isDark = document.documentElement.classList.contains("dark");
-    paint(0, 0, performance.now());
+    paintDesktop(0, 0, performance.now());
   });
   themeObserver.observe(document.documentElement, {
     attributes: true,

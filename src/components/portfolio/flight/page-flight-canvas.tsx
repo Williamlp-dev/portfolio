@@ -146,7 +146,7 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div ref={containerRef} className="relative min-h-dvh">
+    <div ref={containerRef} className="relative min-h-svh">
       {geometry && (
         <>
           <svg
@@ -165,14 +165,14 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
               strokeWidth="1.25"
               strokeDasharray="4 9"
               strokeLinecap="round"
-              opacity="0.38"
+              className="opacity-45 md:opacity-[0.38]"
             />
           </svg>
 
           <div
             ref={trailClipRef}
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-0 z-0"
+            className="pointer-events-none absolute top-0 left-0 z-0 hidden md:block"
             style={{
               width: geometry.width,
               height: geometry.height,
@@ -240,12 +240,12 @@ export function PageFlightCanvas({ children }: { children: React.ReactNode }) {
         <div
           ref={planeLayerRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-40 overflow-x-clip"
+          className="pointer-events-none absolute inset-0 z-20 overflow-x-clip"
           style={{ opacity: 0 }}
         >
           <div
             ref={shadowNodeRef}
-            className="pointer-events-none absolute top-0 left-0 will-change-transform blur-[1.5px] sm:blur-[2px]"
+            className="pointer-events-none absolute top-0 left-0 will-change-transform md:blur-xs"
             style={{ width: 96, height: 96, marginLeft: -48, marginTop: -48 }}
           >
             <svg
